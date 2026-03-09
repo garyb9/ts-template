@@ -45,6 +45,39 @@ cp .env.example .env
 
 Variables are loaded automatically via `dotenv/config` in `src/index.ts`.
 
+## Docker
+
+```bash
+docker compose up --build
+docker compose up --build -d   # detached
+docker compose down
+docker compose logs -f         # follow logs
+
+# Prune (reclaim disk space)
+docker system prune -f              # stopped containers, unused networks, dangling images
+docker system prune -a --volumes -f # full reset: all unused images, containers, volumes
+```
+
+The `app` service builds from `Dockerfile` (multi-stage, non-root user, `node:22-alpine`).
+
+### Enable PostgreSQL
+
+In `docker-compose.yml`, uncomment the `db` service block and the `postgres_data` volume.
+Then uncomment `depends_on` in the `app` service.
+Update `POSTGRES_URL` in your `.env`.
+
+### Enable Ollama (local LLM)
+
+In `docker-compose.yml`, uncomment the `ollama` service block and the `ollama_data` volume.
+Set `OLLAMA_MODEL` in your `.env` (default: `llama3.2:3b`).
+The model is pulled automatically on first startup via `ollama-entrypoint.sh`.
+
+### Enable NVIDIA GPU for Ollama
+
+Uncomment the `deploy.resources` block inside the `ollama` service.
+
+---
+
 ## Requirements
 
 - Node >= 22.0.0

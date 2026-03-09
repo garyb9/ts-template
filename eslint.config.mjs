@@ -16,7 +16,7 @@ export default defineConfig(
         ...globals.node,
       },
       parserOptions: {
-        project: './tsconfig.json',
+        project: './tsconfig.eslint.json',
       },
     },
     rules: {
