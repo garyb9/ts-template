@@ -1,6 +1,6 @@
 import { Telegraf } from 'telegraf';
 import logger from '../logger';
-import { previewForAck, STARTUP_CHANNEL_MESSAGE } from './utils';
+import { logTelegramIncoming, logTelegramOutgoing, previewForAck } from './utils';
 
 const log = logger.child({ module: 'telegram' });
 
@@ -18,9 +18,10 @@ export class TelegramBot {
   async publish(messages: string[]): Promise<void> {
     for (const text of messages) {
       try {
-        await this.bot.telegram.sendMessage(this.channelId, text, {
+        const sent = await this.bot.telegram.sendMessage(this.channelId, text, {
           parse_mode: 'HTML',
         });
+        logTelegramOutgoing('sendMessage', this.channelId, sent.message_id);
       } catch (err) {
         log.error('sendMessage failed', err);
       }
@@ -31,31 +32,36 @@ export class TelegramBot {
     if (this.started) return;
     this.started = true;
 
+    this.bot.use(async (ctx, next) => {
+      logTelegramIncoming(ctx);
+      await next();
+    });
+
     this.bot.command('start', async (ctx) => {
-      await ctx.reply('Bot is running. Use <code>/ping</code> to test.', {
+      const sent = await ctx.reply('Bot is running. Use <code>/ping</code> to test.', {
         parse_mode: 'HTML',
       });
+      logTelegramOutgoing('reply', sent.chat.id, sent.message_id);
     });
 
     this.bot.command('ping', async (ctx) => {
-      await ctx.reply('pong', { parse_mode: 'HTML' });
+      const sent = await ctx.reply('pong', { parse_mode: 'HTML' });
+      logTelegramOutgoing('reply', sent.chat.id, sent.message_id);
     });
 
     this.bot.on('text', async (ctx) => {
       const raw = ctx.message.text ?? '';
       if (raw.startsWith('/')) return;
       const preview = previewForAck(raw);
-      await ctx.reply(`got your message: ${preview}`, { parse_mode: 'HTML' });
+      const sent = await ctx.reply(`got your message: ${preview}`, {
+        parse_mode: 'HTML',
+      });
+      logTelegramOutgoing('reply', sent.chat.id, sent.message_id);
     });
 
-    void this.bot
-      .launch()
-      .then(() => {
-        void this.publish([STARTUP_CHANNEL_MESSAGE]);
-      })
-      .catch((err) => {
-        log.error('Telegram bot launch failed', err);
-      });
+    void this.bot.launch().catch((err) => {
+      log.error('Telegram bot launch failed', err);
+    });
 
     const onSignal = (signal: 'SIGINT' | 'SIGTERM') => {
       void this.bot.stop(signal);

@@ -19,7 +19,16 @@ ts-template/
 │   ├── logger.ts         # Winston console logger
 │   ├── telegram/         # Optional Telegraf 4.x bot (channel push + commands)
 │   │   ├── bot.ts        # Telegraf, publish, launch, signal shutdown
+│   │   ├── consts.ts     # e.g. ack preview length
+│   │   ├── types.ts      # logging context types
+│   │   ├── utils.ts      # env + logging + HTML preview helpers
 │   │   └── index.ts      # initTelegramFromEnv / getTelegram re-exports
+│   ├── scheduler/        # Periodic heartbeat (node-cron + next-heartbeat logs)
+│   │   ├── consts.ts     # default cron + countdown interval
+│   │   ├── heartbeat.ts  # Heartbeat class: validate, schedule, runHeartbeat, stop
+│   │   ├── types.ts      # OnHeartbeat, HeartbeatCronExpression
+│   │   ├── utils.ts      # resolveHeartbeatCron, env flags, formatCountdown
+│   │   └── index.ts      # re-exports
 │   └── __tests__/        # Test files
 ├── data/                 # Data files (JSON, CSV, etc.)
 ├── scripts/              # Standalone utility scripts
@@ -51,11 +60,22 @@ Variables are loaded automatically via `dotenv/config` in `src/index.ts`.
 
 ### Telegram (optional)
 
-When both `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHANNEL_ID` are set (see `.env.example`), the app starts a [Telegraf](https://github.com/telegraf/telegraf) 4.x bot with **long polling** (no webhook). Outbound posts use `sendMessage` to the channel/chat ID with `parse_mode: 'HTML'`; after launch it posts one startup hello to that channel. Inbound commands are handled in [`src/telegram/bot.ts`](src/telegram/bot.ts) (`/start`, `/ping` as examples); plain text (not starting with `/`) gets a default reply: `got your message:` plus the first 50 Unicode code points (HTML-escaped), with `…` when truncated.
+When both `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHANNEL_ID` are set (see `.env.example`), the app starts a [Telegraf](https://github.com/telegraf/telegraf) 4.x bot with **long polling** (no webhook). Outbound channel posts happen only when you call `publish` (or similar); nothing is sent automatically on launch or shutdown. Inbound commands are handled in [`src/telegram/bot.ts`](src/telegram/bot.ts) (`/start`, `/ping` as examples); plain text (not starting with `/`) gets a default reply: `got your message:` plus the first 50 Unicode code points (HTML-escaped), with `…` when truncated.
 
 Operationally, the bot must be allowed to post in that channel or chat. Channel IDs are often numeric strings like `-100…`; some setups use `@channelusername`.
 
 From your own modules (cron, jobs, HTTP handlers), call `getTelegram()?.publish(['<b>Hello</b>'])` after `initTelegramFromEnv()` has run at startup (see [`src/index.ts`](src/index.ts)). This mirrors a common “Finsnap-style” pattern: **push** sequential channel messages plus **read** via command handlers, with `SIGINT` / `SIGTERM` stopping the bot.
+
+### Heartbeat (scheduled wake)
+
+[`src/scheduler/heartbeat.ts`](src/scheduler/heartbeat.ts) runs an **OpenClaw-style** periodic wake: on a cron schedule it calls your injected async handler (in [`src/index.ts`](src/index.ts) the default logs `heartbeat` at info). This is **not** the same as **Claude Cowork**’s VM **liveness** heartbeat (short ping / recovery).
+
+- **`HEARTBEAT_CRON`** — 5-field cron expression; defaults to `*/10 * * * *` if unset (tight for demos; production often uses longer intervals, e.g. every 30 minutes).
+- **`HEARTBEAT_RUN_ON_START`** — set to `1`, `true`, or `yes` to run `runHeartbeat()` once at boot before the cron task starts.
+
+`node-cron` validates the expression at `start()`. A **`cron-parser`** countdown logs the next heartbeat time every 30 seconds. Call **`heartbeat.stop()`** on shutdown (already wired for `SIGINT` / `SIGTERM` alongside Telegram). Expose **`runHeartbeat()`** from the same instance for HTTP or CLI triggers later.
+
+Optional pattern: add a repo-root **`HEARTBEAT.md`** checklist and read it inside your handler (the template does not parse it for you).
 
 ## Docker
 
