@@ -16,6 +16,10 @@ yarn dev
 ts-template/
 ├── src/                  # TypeScript source files
 │   ├── index.ts          # Entry point
+│   ├── logger.ts         # Winston console logger
+│   ├── telegram/         # Optional Telegraf 4.x bot (channel push + commands)
+│   │   ├── bot.ts        # Telegraf, publish, launch, signal shutdown
+│   │   └── index.ts      # initTelegramFromEnv / getTelegram re-exports
 │   └── __tests__/        # Test files
 ├── data/                 # Data files (JSON, CSV, etc.)
 ├── scripts/              # Standalone utility scripts
@@ -44,6 +48,14 @@ cp .env.example .env
 ```
 
 Variables are loaded automatically via `dotenv/config` in `src/index.ts`.
+
+### Telegram (optional)
+
+When both `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHANNEL_ID` are set (see `.env.example`), the app starts a [Telegraf](https://github.com/telegraf/telegraf) 4.x bot with **long polling** (no webhook). Outbound posts use `sendMessage` to the channel/chat ID with `parse_mode: 'HTML'`; after launch it posts one startup hello to that channel. Inbound commands are handled in [`src/telegram/bot.ts`](src/telegram/bot.ts) (`/start`, `/ping` as examples); plain text (not starting with `/`) gets a default reply: `got your message:` plus the first 50 Unicode code points (HTML-escaped), with `…` when truncated.
+
+Operationally, the bot must be allowed to post in that channel or chat. Channel IDs are often numeric strings like `-100…`; some setups use `@channelusername`.
+
+From your own modules (cron, jobs, HTTP handlers), call `getTelegram()?.publish(['<b>Hello</b>'])` after `initTelegramFromEnv()` has run at startup (see [`src/index.ts`](src/index.ts)). This mirrors a common “Finsnap-style” pattern: **push** sequential channel messages plus **read** via command handlers, with `SIGINT` / `SIGTERM` stopping the bot.
 
 ## Docker
 
